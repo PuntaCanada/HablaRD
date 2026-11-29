@@ -18,9 +18,9 @@ jobs:
           node --input-type=module <<'JS'
           import { chromium } from 'playwright';
           import { createServer } from 'node:http';
-          import { readFileSync } from 'node:fs';
+          import { readFileSync, mkdirSync } from 'node:fs';
           import assert from 'node:assert/strict';
-          const server=createServer((req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;res.setHeader('Content-Type',path.endsWith('.xml')?'application/xml':'text/html; charset=utf-8');res.end(readFileSync('public'+path+(path.endsWith('/')?'index.html':'')))}catch{res.statusCode=404;res.end()}});
+          const server=createServer((req,res)=>{try{const path=new URL(req.url,'http://localhost').pathname;res.setHeader('Content-Type',path.endsWith('.xml')?'application/xml':path.endsWith('.js')?'text/javascript':'text/html; charset=utf-8');res.end(readFileSync('public'+path+(path.endsWith('/')?'index.html':'')))}catch{res.statusCode=404;res.end()}});
           await new Promise(r=>server.listen(0,'127.0.0.1',r));
           const origin='http://127.0.0.1:'+server.address().port;
           const browser=await chromium.launch();
@@ -94,6 +94,28 @@ jobs:
             assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),'https://example.com/de/woerterbuch/klk/');
             assert.equal(await page.locator('link[hreflang]').count(),6);
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+            mkdirSync('visual-sharing',{recursive:true});
+            for(const [lang,label] of [['de','Instagram-Bildkarte'],['es','Tarjeta para Instagram'],['en','Instagram image card'],['fr','Image pour Instagram'],['pt','Imagem para Instagram']]){
+              await page.goto(origin+'/'+lang+'/woerterbuch/klk/');
+              const card=page.locator('.content-share');
+              await card.getByRole('button',{name:label,exact:true}).waitFor();
+              assert.equal(await page.locator('meta[property="og:url"]').getAttribute('content'),'https://example.com/'+lang+'/woerterbuch/klk/');
+              assert.equal(await card.locator('a').count(),4);
+              await card.scrollIntoViewIfNeeded();
+              await page.screenshot({path:'visual-sharing/'+width+'-'+lang+'-detail.png'});
+              const dl=page.waitForEvent('download',{timeout:10000});
+              await card.getByRole('button',{name:label,exact:true}).click();
+              const png='visual-sharing/'+width+'-'+lang+'-card.png';
+              await (await dl).saveAs(png);
+              const bytes=readFileSync(png);assert.equal(bytes.readUInt32BE(16),1080);assert.equal(bytes.readUInt32BE(20),1350);
+              await page.goto(origin+'/'+lang+'/');
+              await page.locator('#dict-search').fill('klk');
+              const overview=page.locator('#dict-results article .content-share').first();
+              await overview.getByRole('button',{name:label,exact:true}).waitFor();
+              await overview.scrollIntoViewIfNeeded();
+              await page.screenshot({path:'visual-sharing/'+width+'-'+lang+'-overview.png'});
+              assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+            }
             for(const lang of ['de','es','en','fr','pt']){
               await page.goto(origin+'/'+lang+'/');
               assert.equal(await page.locator('#partners-link').getAttribute('href'),'/'+lang+'/partners/');
@@ -120,3 +142,9 @@ jobs:
           } finally {await browser.close();server.close()}
           console.log('Chromium build and feature checks passed');
           JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dictionary-sharing-review
+          path: visual-sharing/
+          retention-days: 3
