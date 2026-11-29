@@ -1,0 +1,14 @@
+{
+  "slug": "hablard",
+  "name": "HablaRD",
+  "headline": "Habla dominicano.\nAprende cada día.",
+  "subtitle": "Vocabulario · Expresiones · Ejercicios",
+  "bg": "#172f54",
+  "accent": "#f3cd86",
+  "mark": "HR",
+  "public": "public",
+  "image": "social-card.png",
+  "pages": [
+    "index.html"
+  ]
+}
