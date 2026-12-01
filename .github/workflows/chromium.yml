@@ -38,6 +38,7 @@ jobs:
               await page.locator('#language').selectOption(lang);
               assert.equal(await page.locator('html').getAttribute('lang'),lang);
               await page.goto(origin+'/'+lang+'/');
+              await page.emulateMedia({reducedMotion:'reduce'});const up=page.locator('.back-to-top');await up.waitFor({state:'attached'});await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));await up.waitFor({state:'hidden'});await page.evaluate(()=>scrollTo({top:400,behavior:'instant'}));await up.waitFor({state:'visible'});assert.equal(await up.getAttribute('aria-label'),({es:'Volver arriba',en:'Back to top',de:'Nach oben',fr:'Retour en haut',pt:'Voltar ao topo'})[lang]);await up.click();await page.waitForFunction(()=>scrollY===0);await up.waitFor({state:'hidden'});
               assert.equal(await page.locator('html').getAttribute('lang'),lang);
               assert.equal(await page.locator('link[hreflang]').count(),6);
               assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),'https://example.com/'+lang+'/');
