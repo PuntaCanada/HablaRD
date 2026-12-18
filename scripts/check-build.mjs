@@ -22,6 +22,8 @@ for(const l of langs){
  assert(html.includes("apply('"+l+"')"));
  assert(html.includes('id="flash-nav"'));
  assert(html.includes('function shuffled'));
+ assert(html.includes('id="dict-sort"')&&html.includes('id="dict-more"')&&html.includes('id="dict-favorites"'));
+ assert(html.includes('id="round-score"')&&html.includes('href="/learn.css"'));
  const details=links.map(link=>fs.readFileSync('public'+link+'index.html','utf8'));
  for(const detail of details)assert(detail.includes('<dd>')&&detail.includes('https://'),l);
 }

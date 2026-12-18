@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
-      - run: node --test scripts/content-share.test.mjs
+      - run: node --test scripts/content-share.test.mjs scripts/learning.test.mjs
       - run: SITE_URL=https://example.com node build.mjs
       - run: |
           node --input-type=module <<'JS'
@@ -49,9 +49,9 @@ jobs:
               await page.goto(origin+'/');
             }
             await page.locator('#language-links a[hreflang="en"]').click();
-            const wordCount=await page.locator('#quiz article').count(); assert.equal(wordCount,12); const total=await page.locator('#dict-results article').count(); assert.ok(total>=58); const firstWord=await page.locator('#quiz article h3').first().innerText(); const meaning=await page.evaluate(word=>dictionaryEntries().find(e=>e[0]===word)[4][2],firstWord); await page.locator('#quiz article').first().getByRole('button',{name:meaning,exact:true}).click(); assert.equal(await page.locator('#score').innerText(),'1 / '+total); await page.reload(); assert.equal(await page.locator('#score').innerText(),'1 / '+total);
+            const wordCount=await page.locator('#quiz article').count(); assert.equal(wordCount,12); const total=Number(await page.locator('#dict-count').getAttribute('data-total')); assert.ok(total>=58); const firstWord=await page.locator('#quiz article h3').first().innerText(); const meaning=await page.evaluate(word=>dictionaryEntries().find(e=>e[0]===word)[4][2],firstWord); await page.locator('#quiz article').first().getByRole('button',{name:meaning,exact:true}).click(); assert.equal(await page.locator('#score').innerText(),'1 / '+total); assert.equal(await page.locator('#round-score').innerText(),'1 / 12'); assert.equal(await page.locator('#quiz article').first().locator('.quiz-answers button:disabled').count(),3); await page.reload(); assert.equal(await page.locator('#score').innerText(),'1 / '+total);
             assert.equal(await page.locator('#dialog button').count(),3); assert.equal(await page.locator('#dialog .wordcards p').count(),3); assert.ok((await page.locator('#dialog').innerText()).includes('Voy a Higüey.')); assert.equal(await page.locator('#more-items p').count(),3); assert.ok((await page.locator('#more-items').innerText()).includes('off-road vehicle'));
-            assert.equal(await page.locator('#a2-dialog p').count(),3); assert.ok((await page.locator('#a2-note').innerText()).includes('completed events')); assert.equal(await page.locator('#overview-links a').count(),5);
+            assert.equal(await page.locator('#a2-dialog p').count(),3); assert.ok((await page.locator('#a2-note').innerText()).includes('completed events')); assert.equal(await page.locator('#overview-links a').count(),4); assert.equal(await page.locator('#learn-nav a').count(),3); assert.ok(await page.locator('#learn-nav a[href="#quiz-panel"]').isVisible());
             assert.equal(await page.locator('#practice-progress').innerText(),'0 / 5');
             const exercise=page.locator('#practice-items .exercise').first();
             await exercise.getByRole('button',{name:'están',exact:true}).click();
@@ -70,7 +70,17 @@ jobs:
             await page.reload();
             assert.equal(await page.locator('#practice-progress').innerText(),'0 / 5');
             await page.locator('#language-links a[hreflang="en"]').click();
-            const dictionaryCount=await page.locator('#dict-results article').count(); assert.ok(dictionaryCount>=58);
+            const dictionaryCount=Number(await page.locator('#dict-count').getAttribute('data-total')); assert.ok(dictionaryCount>=58);
+            assert.equal(await page.locator('#dict-results article').count(),12);
+            for(let batch=1;batch<Math.ceil(dictionaryCount/12);batch++)await page.locator('#dict-more').click();
+            assert.equal(await page.locator('#dict-results article').count(),dictionaryCount); assert.ok(await page.locator('#dict-more').isHidden());
+            await page.locator('#dict-sort').selectOption('asc');const ascending=await page.locator('#dict-results article h3').allTextContents();assert.deepEqual(ascending,[...ascending].sort((a,b)=>a.localeCompare(b,'es',{sensitivity:'base'})));
+            await page.locator('#dict-sort').selectOption('desc');const descending=await page.locator('#dict-results article h3').allTextContents();assert.deepEqual(descending,[...descending].sort((a,b)=>b.localeCompare(a,'es',{sensitivity:'base'})));
+            await page.locator('#dict-sort').selectOption('original');
+            await page.locator('#dict-results article .dict-favorite').first().click();assert.equal(await page.locator('#dict-results article .dict-favorite').first().getAttribute('aria-pressed'),'true');
+            await page.locator('#dict-favorites').check();assert.equal(await page.locator('#dict-results article').count(),1);
+            await page.locator('#dict-results article .dict-favorite').click();assert.equal(await page.locator('#dict-results article').count(),0);
+            await page.locator('#dict-favorites').uncheck();assert.equal(await page.locator('#dict-results article').count(),12);
             await page.locator('#dict-search').fill('to frio');
             assert.equal(await page.locator('#dict-results article').count(),1);
             await page.locator('#dict-search').fill('bacaneria');
