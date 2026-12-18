@@ -5,15 +5,10 @@ const html=readFileSync('public/index.html','utf8');
 const langs=['de','es','en','fr','pt'];
 const titles=JSON.parse(html.match(/titles=(\[[^\]]+\])/)[1]);
 const intros=JSON.parse(html.match(/intro=(\[[^\]]+\])/)[1]);
-const origin=process.env.SITE_URL?.replace(/\/$/,'');
+const origin=(process.env.SITE_URL||'https://hablard.pages.dev').replace(/\/$/,'');
 if(origin && !/^https:\/\/[a-z0-9.-]+$/i.test(origin)) throw Error('Invalid SITE_URL');
 const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
-const alternates=langs.map(l=>'<link rel="alternate" hreflang="'+l+'" href="'+(origin||'')+'/'+l+'/">').join('')+'<link rel="alternate" hreflang="x-default" href="'+(origin||'')+'/">';
-for(const [i,l] of langs.entries()){
-mkdirSync('public/'+l,{recursive:true});
-let page=html.replace('<html lang="es">','<html lang="'+l+'">').replace(/<title>.*?<\/title>/,'<title>'+esc(titles[i])+' | HablaRD</title>').replace(/<meta name="description" content="[^"]*">/,'<meta name="description" content="'+esc(intros[i])+'">').replace(/(<h1 id="heading">).*?(<\/h1>)/,'$1'+esc(titles[i])+'$2').replace(/(<p id="intro">).*?(<\/p>)/,'$1'+esc(intros[i])+'$2').replace('</head>',alternates+(origin?'<link rel="canonical" href="'+origin+'/'+l+'/">':'')+'</head>').replace("apply(stored||navigator.language.slice(0,2))","apply('"+l+"')").replace("apply(s.value);","location.href='../'+s.value+'/';");
-writeFileSync('public/'+l+'/index.html',page);
-}
+const alternates=langs.map(l=>'<link rel="alternate" hreflang="'+l+'" href="'+(origin||'')+'/'+l+'/">').join('')+'<link rel="alternate" hreflang="x-default" href="'+origin+'/es/">';
 writeFileSync('public/robots.txt','User-agent: *\nAllow: /\n'+(origin?'Sitemap: '+origin+'/sitemap.xml\n':''));
 const sitemapPages=langs.map(l=>'/'+l+'/');
 
@@ -26,8 +21,20 @@ const declarations=[
  take('const slang=','const termSlug='),
  take('if(words.length===3){','quiz();progress();lesson(i);')
 ].join('\n');
-const entries=runInNewContext(declarations+"\n;[...slang,...words.map(w=>[w[0],'',w[1][1],'daily',w[1],'',w[2]])]",Object.create(null),{timeout:1000});
+const entries=runInNewContext(declarations+"\n;dictionaryEntries()",Object.create(null),{timeout:1000});
 const termSlug=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+const clean=html.replace(/<link rel="(?:canonical|alternate)"[^>]*>/g,'');
+const dictTitles=['Dominikanisches Wörterbuch','Diccionario dominicano','Dominican dictionary','Dictionnaire dominicain','Dicionário dominicano'];
+const localizedDescriptions=['Dominikanische Ausdrücke mit Bedeutungen, Beispielen, Wörterbuch, Quiz und Karteikarten.','Expresiones dominicanas con significados, ejemplos, diccionario, quiz y tarjetas.','Dominican Spanish expressions with meanings, examples, dictionary, quiz and flashcards.','Expressions dominicaines avec sens, exemples, dictionnaire, quiz et cartes.','Expressões dominicanas com significados, exemplos, dicionário, quiz e cartões.'];
+for(const [i,l] of langs.entries()){
+ const title=titles[i]+' | HablaRD',desc=localizedDescriptions[i],url=origin+'/'+l+'/';
+ const cards=entries.map(e=>'<article data-category="'+esc(e[3])+'"><h3><a href="/'+l+'/woerterbuch/'+termSlug(e[0])+'/">'+esc(e[0])+'</a></h3><p>'+esc(e[4][i])+'</p><p>'+esc(e[5])+'</p></article>').join('');
+ let page=clean.replace('<html lang="es">','<html lang="'+l+'">').replace(/<title>.*?<\/title>/,'<title>'+esc(title)+'</title>').replace(/<meta name="description" content="[^"]*">/,'<meta name="description" content="'+esc(desc)+'">').replace(/(<h1 id="heading">).*?(<\/h1>)/,'$1'+esc(titles[i])+'$2').replace(/(<p id="intro">).*?(<\/p>)/,'$1'+esc(intros[i])+'$2').replace(/(<h2 id="dict-title">).*?(<\/h2>)/,'$1'+esc(dictTitles[i])+'$2').replace(/<!--dictionary:start-->[\s\S]*?<!--dictionary:end-->/,'<!--dictionary:start-->'+cards+'<!--dictionary:end-->').replace('</head>',alternates+'<link rel="canonical" href="'+url+'"></head>');
+ for(const [key,val] of [['og:title',title],['og:description',desc],['og:url',url],['twitter:title',title],['twitter:description',desc]])page=page.replace(new RegExp('(<meta (?:name|property)="'+key+'" content=")[^"]*(">)'),'$1'+esc(val)+'$2');
+ mkdirSync('public/'+l,{recursive:true});
+ writeFileSync('public/'+l+'/index.html',page.replace("apply(stored||navigator.language.slice(0,2))","apply('"+l+"')"));
+ if(l==='es')writeFileSync('public/index.html',page);
+}
 const seen=new Set();
 const shareLabels=[['Diesen Ausdruck teilen','Link kopieren','Teilen'],['Compartir esta expresión','Copiar enlace','Compartir'],['Share this expression','Copy link','Share'],['Partager cette expression','Copier le lien','Partager'],['Compartilhar esta expressão','Copiar link','Compartilhar']];
 function shareMarkup(i,title,url){const q=encodeURIComponent;const links=[['WhatsApp','https://wa.me/?text='+q(title+' '+url)],['Facebook','https://www.facebook.com/sharer/sharer.php?u='+q(url)],['X','https://twitter.com/intent/tweet?text='+q(title)+'&url='+q(url)],['Telegram','https://t.me/share/url?url='+q(url)+'&text='+q(title)]];return '<section class="content-share" aria-label="'+esc(shareLabels[i][0])+'"><h2>'+esc(shareLabels[i][0])+'</h2><nav>'+links.map(([name,href])=>'<a target="_blank" rel="noopener noreferrer" href="'+esc(href)+'">'+name+'</a>').join('')+'<button type="button" data-copy>'+esc(shareLabels[i][1])+'</button><button type="button" data-native hidden>'+esc(shareLabels[i][2])+'</button></nav><output aria-live="polite"></output></section>'}
@@ -49,3 +56,4 @@ for(const e of entries){
 }
 sitemapPages.push(...buildPartners(origin));
 if(origin)writeFileSync('public/sitemap.xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+sitemapPages.map(p=>'<url><loc>'+origin+p+'</loc></url>').join('')+'</urlset>');
+
