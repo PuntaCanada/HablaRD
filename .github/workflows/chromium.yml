@@ -19,6 +19,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-save playwright
       - run: npx playwright install --with-deps chromium
+      - run: node --test scripts/content-share.test.mjs
       - run: SITE_URL=https://example.com node build.mjs
       - run: |
           node --input-type=module <<'JS'
@@ -37,7 +38,7 @@ jobs:
             await page.goto(origin+'/');
             assert.equal(await page.locator('html').getAttribute('lang'),'de');
             for(const lang of ['es','en','fr','pt','de']){
-              await page.locator('#language').selectOption(lang);
+              await page.locator('#language-links a[hreflang="'+lang+'"]').click();
               assert.equal(await page.locator('html').getAttribute('lang'),lang);
               await page.goto(origin+'/'+lang+'/');
               await page.emulateMedia({reducedMotion:'reduce'});const up=page.locator('.back-to-top');await up.waitFor({state:'attached'});await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));await up.waitFor({state:'hidden'});await page.evaluate(()=>scrollTo({top:400,behavior:'instant'}));await up.waitFor({state:'visible'});assert.equal(await up.getAttribute('aria-label'),({es:'Volver arriba',en:'Back to top',de:'Nach oben',fr:'Retour en haut',pt:'Voltar ao topo'})[lang]);await up.click();await page.waitForFunction(()=>scrollY===0);await up.waitFor({state:'hidden'});
@@ -47,8 +48,8 @@ jobs:
               assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
               await page.goto(origin+'/');
             }
-            await page.locator('#language').selectOption('en');
-            const wordCount=await page.locator('#quiz article').count(); assert.ok(wordCount>=30); await page.locator('#quiz article').first().getByRole('button',{name:'Bus',exact:true}).click(); assert.equal(await page.locator('#score').innerText(),'1 / '+wordCount); await page.reload(); assert.equal(await page.locator('#score').innerText(),'1 / '+wordCount);
+            await page.locator('#language-links a[hreflang="en"]').click();
+            const wordCount=await page.locator('#quiz article').count(); assert.equal(wordCount,12); const total=await page.locator('#dict-results article').count(); assert.ok(total>=58); const firstWord=await page.locator('#quiz article h3').first().innerText(); const meaning=await page.evaluate(word=>dictionaryEntries().find(e=>e[0]===word)[4][2],firstWord); await page.locator('#quiz article').first().getByRole('button',{name:meaning,exact:true}).click(); assert.equal(await page.locator('#score').innerText(),'1 / '+total); await page.reload(); assert.equal(await page.locator('#score').innerText(),'1 / '+total);
             assert.equal(await page.locator('#dialog button').count(),3); assert.equal(await page.locator('#dialog .wordcards p').count(),3); assert.ok((await page.locator('#dialog').innerText()).includes('Voy a Higüey.')); assert.equal(await page.locator('#more-items p').count(),3); assert.ok((await page.locator('#more-items').innerText()).includes('off-road vehicle'));
             assert.equal(await page.locator('#a2-dialog p').count(),3); assert.ok((await page.locator('#a2-note').innerText()).includes('completed events')); assert.equal(await page.locator('#overview-links a').count(),5);
             assert.equal(await page.locator('#practice-progress').innerText(),'0 / 5');
@@ -61,14 +62,14 @@ jobs:
             await page.reload();
             assert.equal(await page.locator('#practice-progress').innerText(),'1 / 5');
             for(const [lang,label] of [['de','Übungen'],['es','Ejercicios'],['en','Exercises'],['fr','Exercices'],['pt','Exercícios']]){
-              await page.locator('#language').selectOption(lang);
+              await page.locator('#language-links a[hreflang="'+lang+'"]').click();
               assert.equal(await page.locator('#practice-title').innerText(),label);
               assert.equal(await page.locator('#practice-progress').innerText(),'1 / 5');
             }
             await page.locator('#practice-reset').click();
             await page.reload();
             assert.equal(await page.locator('#practice-progress').innerText(),'0 / 5');
-            await page.locator('#language').selectOption('en');
+            await page.locator('#language-links a[hreflang="en"]').click();
             const dictionaryCount=await page.locator('#dict-results article').count(); assert.ok(dictionaryCount>=58);
             await page.locator('#dict-search').fill('to frio');
             assert.equal(await page.locator('#dict-results article').count(),1);
@@ -78,7 +79,7 @@ jobs:
             await page.locator('#dict-category').selectOption('chat');
             assert.equal(await page.locator('#dict-results article[data-category]:not([data-category="chat"])').count(),0);
             for(const [lang,label] of [['de','Dominikanisches Wörterbuch'],['es','Diccionario dominicano'],['en','Dominican dictionary'],['fr','Dictionnaire dominicain'],['pt','Dicionário dominicano']]){
-              await page.locator('#language').selectOption(lang);
+              await page.locator('#language-links a[hreflang="'+lang+'"]').click();
               assert.equal(await page.locator('#dict-title').innerText(),label);
             }
             await page.locator('#flash-known').click();
@@ -102,23 +103,32 @@ jobs:
             assert.equal(await page.locator('link[hreflang]').count(),6);
             assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
             mkdirSync('visual-sharing',{recursive:true});
-            for(const [lang,label] of [['de','Instagram-Bildkarte'],['es','Tarjeta para Instagram'],['en','Instagram image card'],['fr','Image pour Instagram'],['pt','Imagem para Instagram']]){
+            for(const [lang,downloadLabel] of [['de','PNG herunterladen'],['es','Descargar PNG'],['en','Download PNG'],['fr','Télécharger le PNG'],['pt','Baixar PNG']]){
               await page.goto(origin+'/'+lang+'/woerterbuch/klk/');
               const card=page.locator('.content-share');
-              await card.getByRole('button',{name:label,exact:true}).waitFor();
+              await card.getByRole('button',{name:'Instagram',exact:true}).waitFor();
               assert.equal(await page.locator('meta[property="og:url"]').getAttribute('content'),'https://example.com/'+lang+'/woerterbuch/klk/');
               assert.equal(await card.locator('a').count(),4);
+              assert.equal(await card.getByRole('button',{name:'Instagram',exact:true}).locator('svg').count(),1);
               await card.scrollIntoViewIfNeeded();
+              let unexpectedDownload=false;const onDownload=()=>{unexpectedDownload=true};page.on('download',onDownload);
+              await card.getByRole('button',{name:'Instagram',exact:true}).click();
+              const save=card.getByRole('button',{name:downloadLabel,exact:true});await save.waitFor({state:'visible'});
+              await page.waitForFunction(()=>!document.querySelector('.instagram-actions button:last-child').disabled);
+              assert.equal(unexpectedDownload,false);page.off('download',onDownload);
               await page.screenshot({path:'visual-sharing/'+width+'-'+lang+'-detail.png'});
               const dl=page.waitForEvent('download',{timeout:10000});
-              await card.getByRole('button',{name:label,exact:true}).click();
+              await save.click();
               const png='visual-sharing/'+width+'-'+lang+'-card.png';
               await (await dl).saveAs(png);
               const bytes=readFileSync(png);assert.equal(bytes.readUInt32BE(16),1080);assert.equal(bytes.readUInt32BE(20),1350);
               await page.goto(origin+'/'+lang+'/');
               await page.locator('#dict-search').fill('klk');
               const overview=page.locator('#dict-results article .content-share').first();
-              await overview.getByRole('button',{name:label,exact:true}).waitFor();
+              await overview.getByRole('button',{name:'Instagram',exact:true}).waitFor();
+              assert.equal(await overview.getByRole('button',{name:'Instagram',exact:true}).locator('svg').count(),1);
+              await overview.getByRole('button',{name:'Instagram',exact:true}).click();
+              await overview.getByRole('button',{name:downloadLabel,exact:true}).waitFor({state:'visible'});
               await overview.scrollIntoViewIfNeeded();
               await page.screenshot({path:'visual-sharing/'+width+'-'+lang+'-overview.png'});
               assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

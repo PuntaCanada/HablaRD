@@ -1,0 +1,6 @@
+.content-share .instagram-options{margin-top:8px;padding:12px;border:1px solid currentColor;border-radius:10px;font-size:.95rem;line-height:1.45;overflow-wrap:anywhere}
+.content-share .instagram-options[hidden],.content-share .instagram-actions button[hidden]{display:none!important}
+.content-share .instagram-options p{margin:0 0 8px}
+.content-share .instagram-actions{display:flex;flex-wrap:wrap;gap:8px}
+.content-share .instagram-actions button{margin:0;max-width:100%;min-height:44px;padding:8px 12px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;white-space:normal;cursor:pointer}
+.content-share .instagram-actions button:disabled{opacity:.55;cursor:default}
