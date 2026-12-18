@@ -31,7 +31,7 @@ function fixture(lang){
 }
 for(const lang of langs)test(lang+': dictionary pagination, accent search, sorting and shared favourites',()=>{
  const f=fixture(lang),{get}=f,root=get('dict-results'),count=get('dict-count'),more=get('dict-more');
- assert.equal(root.querySelectorAll('article').length,12);assert.equal(count.dataset.total,29);assert.equal(more.hidden,false);
+ assert.equal(root.querySelectorAll('article').length,12);assert.equal(count.dataset.total,29);assert.match(count.textContent,/^12 .+ 29 /);assert.equal(count.textContent.match(/29/g).length,1);assert.equal(more.hidden,false);
  more.click();assert.equal(root.querySelectorAll('article').length,24);more.click();assert.equal(root.querySelectorAll('article').length,29);assert.equal(more.hidden,true);
  get('dict-search').value='to frio';get('dict-search').oninput();assert.equal(root.querySelectorAll('article').length,1);assert.equal(root.querySelector('h3').textContent,"To' frío");
  get('dict-search').value='zzzzz';get('dict-search').oninput();assert.equal(root.querySelectorAll('article').length,0);assert.equal(more.hidden,true);
